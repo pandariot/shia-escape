@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHIA ESCAPE: Touch Grass Edition</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1a1a2e;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:monospace;overflow:hidden}
+#game-wrapper{display:flex;flex-direction:column;align-items:center;gap:8px}
+#title-bar{color:#f0c040;font-size:16px;font-weight:bold;text-align:center;text-shadow:2px 2px 0 #000;line-height:1.6;letter-spacing:2px}
+#title-bar .subtitle{color:#8bc34a;font-size:10px;margin-top:4px;font-weight:normal;letter-spacing:1px}
+#game-container{position:relative;border:4px solid #5c3a1e;border-radius:4px;box-shadow:0 0 30px rgba(240,192,64,0.15),inset 0 0 10px rgba(0,0,0,0.5);background:#2d1b0e}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#hud{display:flex;justify-content:space-between;width:100%;padding:0 4px}
+#hud span{color:#e8d4a0;font-size:11px;text-shadow:1px 1px 0 #000;font-weight:bold}
+.strikes{color:#e74c3c !important}
+.level{color:#f0c040 !important}
+#message-box{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.94);border:3px solid #f0c040;border-radius:6px;padding:24px 32px;text-align:center;z-index:10;display:none;min-width:280px}
+#message-box h2{color:#f0c040;font-size:16px;margin-bottom:12px;text-shadow:2px 2px 0 #5c3a1e;font-weight:bold}
+#message-box p{color:#e8d4a0;font-size:11px;line-height:2;margin-bottom:16px}
+.btn{background:#5c3a1e;color:#f0c040;border:2px solid #f0c040;padding:10px 24px;font-family:monospace;font-size:12px;font-weight:bold;cursor:pointer;border-radius:3px;letter-spacing:1px;transition:all 0.15s}
+.btn:hover{background:#f0c040;color:#1a1a2e}
+#controls-hint{color:#555;font-size:9px;text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+<div id="title-bar">SHIA ESCAPE<br><span class="subtitle">help him touch grass before its too late</span></div>
+<div id="hud"><span class="level" id="level-display">BOURBON ST - LVL 1</span><span class="strikes" id="strikes-display">STRIKES: 0/2</span></div>
+<div id="game-container">
+<canvas id="game"></canvas>
+<div id="message-box"><h2 id="msg-title"></h2><p id="msg-text"></p><button class="btn" id="msg-btn">OK</button></div>
+</div>
+<div id="controls-hint">ARROW KEYS / WASD to move | ESC to restart | SWIPE on mobile</div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const TILE=32,COLS=17,ROWS=13;
+canvas.width=COLS*TILE;canvas.height=ROWS*TILE;
+
+const PAL={wall:'#5c3a1e',wallHi:'#7a5230',wallDk:'#3d2510',floor:'#c4a265',floorAlt:'#b8965a',grass:'#6abf4b',grassDk:'#4a9f2b',grassLt:'#8fd972',skin:'#e8b87a',skinDk:'#c49358',hair:'#4a3520',hairDk:'#2e1f10',shirt:'#3a7bd5',shirtDk:'#2a5ba5',jeans:'#4a5f80',jeansDk:'#354560',eye:'#2d4a1e',bead1:'#9b59b6',bead2:'#f1c40f',bead3:'#2ecc71',tourist:'#e88a7a',touristShirt:'#ff6b81',hurricane:'#7ec8e3',hurricaneDk:'#4a90b0'};
+
+const LEVELS=[
+[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1],[1,0,1,0,1,0,1,1,1,0,1,0,1,1,1,0,1],[1,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,1],[1,0,1,1,1,1,1,0,1,0,1,1,1,0,1,0,1],[1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1],[1,1,1,0,1,0,1,1,1,1,1,0,1,1,1,1,1],[1,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,1],[1,0,1,1,1,1,1,0,1,1,1,0,1,0,1,0,1],[1,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,1],[1,0,1,1,1,0,1,1,1,0,1,1,1,1,1,0,1],[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]],
+[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1],[1,1,1,1,1,0,1,0,1,0,0,0,1,0,1,0,1],[1,0,0,0,0,0,0,0,1,1,1,1,1,0,1,0,1],[1,0,1,0,1,1,1,1,1,0,0,0,0,0,1,0,1],[1,0,1,0,0,0,0,0,0,0,1,1,1,0,1,0,1],[1,0,1,1,1,1,1,0,1,0,1,0,0,0,1,0,1],[1,0,0,0,0,0,1,0,1,0,1,0,1,1,1,0,1],[1,1,1,0,1,0,1,0,1,0,1,0,0,0,0,0,1],[1,0,0,0,1,0,0,0,1,0,1,1,1,1,1,0,1],[1,0,1,1,1,1,1,0,1,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1,0,0,1,1,0,0,2,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]],
+[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,1],[1,0,1,0,0,0,1,1,1,1,1,0,1,0,1,0,1],[1,0,1,1,1,0,0,0,0,0,1,0,0,0,1,0,1],[1,0,0,0,1,1,1,0,1,0,1,1,1,1,1,0,1],[1,1,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],[1,0,0,0,1,1,1,1,1,1,1,0,1,1,1,0,1],[1,0,1,0,0,0,0,0,0,0,1,0,0,0,1,0,1],[1,0,1,1,1,1,1,0,1,0,1,1,1,0,1,0,1],[1,0,0,0,0,0,1,0,1,0,0,0,0,0,1,0,1],[1,0,1,0,1,0,1,0,1,1,1,0,1,0,1,0,1],[1,0,1,0,1,0,0,0,0,0,0,0,1,0,0,2,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]
+];
+
+const LEVEL_OBS=[
+[{type:'tourist',path:[{x:5,y:3},{x:5,y:5}],speed:0.015},{type:'tourist',path:[{x:9,y:7},{x:9,y:9}],speed:0.018},{type:'beads',path:[{x:3,y:7},{x:7,y:7}],speed:0.035},{type:'hurricane',path:[{x:13,y:3},{x:13,y:5},{x:15,y:5},{x:15,y:3}],speed:0.012}],
+[{type:'tourist',path:[{x:3,y:1},{x:5,y:1}],speed:0.018},{type:'tourist',path:[{x:7,y:5},{x:9,y:5}],speed:0.02},{type:'tourist',path:[{x:13,y:9},{x:15,y:9}],speed:0.016},{type:'beads',path:[{x:1,y:5},{x:5,y:5}],speed:0.04},{type:'beads',path:[{x:9,y:3},{x:13,y:3}],speed:0.038},{type:'hurricane',path:[{x:7,y:7},{x:7,y:9},{x:9,y:9},{x:9,y:7}],speed:0.015}],
+[{type:'tourist',path:[{x:3,y:1},{x:3,y:3}],speed:0.02},{type:'tourist',path:[{x:7,y:3},{x:7,y:5}],speed:0.022},{type:'tourist',path:[{x:11,y:7},{x:13,y:7}],speed:0.019},{type:'tourist',path:[{x:3,y:9},{x:5,y:9}],speed:0.025},{type:'beads',path:[{x:1,y:5},{x:3,y:5}],speed:0.045},{type:'beads',path:[{x:9,y:7},{x:9,y:9}],speed:0.04},{type:'beads',path:[{x:13,y:1},{x:15,y:1}],speed:0.042},{type:'hurricane',path:[{x:5,y:7},{x:7,y:7},{x:7,y:9},{x:5,y:9}],speed:0.016},{type:'hurricane',path:[{x:13,y:3},{x:15,y:3},{x:15,y:5},{x:13,y:5}],speed:0.018}]
+];
+
+const LNAMES=["BOURBON ST - LVL 1","FRENCH QUARTER - LVL 2","JACKSON SQ - LVL 3"];
+const QUOTES=["JUST DO IT!","TOUCH GRASS!","MAKE YOUR DREAMS COME TRUE!","NOTHING IS IMPOSSIBLE!","YESTERDAY YOU SAID TOMORROW!"];
+
+let S={level:0,shia:{x:1,y:1,tx:1,ty:1,moving:false,facing:'down',inv:0},obs:[],strikes:0,maxStrikes:2,over:false,won:false,jailed:false,msgUp:false,time:0,particles:[],shake:0};
+
+function initLevel(l){
+  S.level=l;S.shia={x:1,y:1,tx:1,ty:1,moving:false,facing:'down',inv:0};
+  S.obs=JSON.parse(JSON.stringify(LEVEL_OBS[l]));
+  S.obs.forEach(o=>{o.progress=Math.random();o.hitCount=0;o.x=o.path[0].x;o.y=o.path[0].y;});
+  S.strikes=0;S.over=false;S.won=false;S.jailed=false;S.msgUp=false;S.particles=[];S.shake=0;
+  document.getElementById('level-display').textContent=LNAMES[l];
+  document.getElementById('strikes-display').textContent='STRIKES: 0/'+S.maxStrikes;
+  hideMsg();
+}
+
+function drawWall(px,py){
+  ctx.fillStyle=PAL.wall;ctx.fillRect(px,py,TILE,TILE);
+  for(let r=0;r<4;r++){let ry=py+r*8,off=(r%2)*10;
+    ctx.fillStyle=PAL.wallDk;ctx.fillRect(px+off,ry,TILE,1);ctx.fillRect(px+off+14,ry,2,8);
+    ctx.fillStyle=PAL.wallHi;ctx.fillRect(px+off+1,ry+1,12,1);}
+}
+function drawFloor(px,py,tx,ty){
+  ctx.fillStyle=(tx+ty)%2===0?PAL.floor:PAL.floorAlt;ctx.fillRect(px,py,TILE,TILE);
+  if((tx*7+ty*13)%5===0){ctx.fillStyle='rgba(0,0,0,0.08)';ctx.fillRect(px+8,py+4,1,6);}
+}
+function drawGrass(px,py,t){
+  ctx.fillStyle=PAL.grass;ctx.fillRect(px,py,TILE,TILE);
+  for(let i=0;i<5;i++){let gx=px+(i*7+3)%28,gy=py+(i*11+5)%24,sw=Math.sin(t*2+i)*1.5;
+    ctx.fillStyle=i%2?PAL.grassLt:PAL.grassDk;ctx.fillRect(gx+sw,gy,2,6);ctx.fillRect(gx+sw-1,gy,4,2);}
+  if((px+py)%96===0){ctx.fillStyle='#fff45a';ctx.fillRect(px+14,py+10,4,4);ctx.fillStyle='#e8a030';ctx.fillRect(px+15,py+11,2,2);}
+}
+
+function drawShia(px,py,s,t){
+  let bob=Math.sin(t*8)*(s.moving?2:0.5),blink=Math.sin(t*3)>0.95,y=py+bob;
+  if(s.inv>0&&Math.floor(t*15)%2)return;
+  ctx.fillStyle='rgba(0,0,0,0.2)';ctx.fillRect(px+6,py+28,20,4);
+  // legs
+  ctx.fillStyle=PAL.jeans;ctx.fillRect(px+9,y+20,6,10);
+  ctx.fillStyle=PAL.jeansDk;ctx.fillRect(px+17,y+20,6,10);
+  if(s.moving){let st=Math.sin(t*10)*2;ctx.fillStyle=PAL.jeans;ctx.fillRect(px+9,y+20+st,6,10);ctx.fillStyle=PAL.jeansDk;ctx.fillRect(px+17,y+20-st,6,10);}
+  // shoes
+  ctx.fillStyle='#3a2a1a';ctx.fillRect(px+8,y+29,7,3);ctx.fillRect(px+17,y+29,7,3);
+  // shirt
+  ctx.fillStyle=PAL.shirt;ctx.fillRect(px+8,y+10,16,12);
+  ctx.fillStyle=PAL.shirtDk;ctx.fillRect(px+10,y+11,12,10);
+  ctx.fillStyle=PAL.skin;ctx.fillRect(px+13,y+10,6,3);
+  // arms
+  ctx.fillStyle=PAL.shirt;ctx.fillRect(px+5,y+12,4,8);ctx.fillRect(px+23,y+12,4,8);
+  ctx.fillStyle=PAL.skin;ctx.fillRect(px+5,y+19,4,3);ctx.fillRect(px+23,y+19,4,3);
+  // head
+  ctx.fillStyle=PAL.skin;ctx.fillRect(px+10,y+1,12,11);ctx.fillRect(px+11,y+0,10,12);
+  // hair
+  ctx.fillStyle=PAL.hair;ctx.fillRect(px+9,y-1,14,5);ctx.fillRect(px+8,y+0,4,7);ctx.fillRect(px+20,y+0,4,7);
+  ctx.fillStyle=PAL.hairDk;ctx.fillRect(px+9,y-2,14,3);ctx.fillRect(px+8,y-1,2,3);ctx.fillRect(px+22,y-1,2,3);
+  // beard
+  ctx.fillStyle='rgba(60,40,20,0.35)';ctx.fillRect(px+11,y+8,10,4);
+  // eyes
+  if(!blink){ctx.fillStyle='#fff';ctx.fillRect(px+12,y+4,3,3);ctx.fillRect(px+17,y+4,3,3);
+    ctx.fillStyle=PAL.eye;ctx.fillRect(px+13,y+5,2,2);ctx.fillRect(px+18,y+5,2,2);
+    ctx.fillStyle='#111';ctx.fillRect(px+13,y+5,1,1);ctx.fillRect(px+18,y+5,1,1);
+  }else{ctx.fillStyle=PAL.hairDk;ctx.fillRect(px+12,y+5,3,1);ctx.fillRect(px+17,y+5,3,1);}
+  // eyebrows
+  ctx.fillStyle=PAL.hairDk;ctx.fillRect(px+11,y+3,5,1);ctx.fillRect(px+17,y+3,5,1);
+  // mouth
+  ctx.fillStyle='#a0705a';ctx.fillRect(px+14,y+9,4,1);
+}
+
+function drawTourist(px,py,t,hc){
+  let bob=Math.sin(t*5)*1.5,y=py+bob;
+  ctx.fillStyle='rgba(0,0,0,0.15)';ctx.fillRect(px+8,py+27,16,4);
+  ctx.fillStyle=PAL.touristShirt;ctx.fillRect(px+10,y+14,12,10);
+  ctx.fillStyle='#ffeb3b';ctx.fillRect(px+12,y+16,2,2);ctx.fillRect(px+18,y+18,2,2);
+  ctx.fillStyle='#f0e68c';ctx.fillRect(px+10,y+22,12,6);
+  ctx.fillStyle=PAL.tourist;ctx.fillRect(px+11,y+26,4,4);ctx.fillRect(px+17,y+26,4,4);
+  ctx.fillStyle='#fff';ctx.fillRect(px+11,y+28,4,2);ctx.fillRect(px+17,y+28,4,2);
+  ctx.fillStyle=PAL.tourist;ctx.fillRect(px+11,y+5,10,10);
+  ctx.fillStyle='#222';ctx.fillRect(px+12,y+8,4,3);ctx.fillRect(px+18,y+8,4,3);ctx.fillRect(px+16,y+9,2,1);
+  ctx.fillStyle='rgba(255,80,60,0.4)';ctx.fillRect(px+15,y+10,2,2);
+  ctx.fillStyle='#ff9800';ctx.fillRect(px+8,y+4,16,3);ctx.fillRect(px+11,y+2,10,3);
+  ctx.fillStyle='#e74c3c';ctx.fillRect(px+23,y+14,5,10);ctx.fillStyle='#c0392b';ctx.fillRect(px+23,y+12,5,3);
+  ctx.fillStyle='#fff';ctx.fillRect(px+25,y+8,1,6);ctx.fillStyle='#e91e63';ctx.fillRect(px+23,y+8,5,2);
+  if(hc>=1){ctx.fillStyle='#e74c3c';ctx.fillRect(px+13,y-6,6,8);ctx.fillStyle='#fff';ctx.fillRect(px+15,y-5,2,4);ctx.fillRect(px+15,y+0,2,1);}
+}
+
+function drawBeads(px,py,t){
+  let cols=[PAL.bead1,PAL.bead2,PAL.bead3];
+  ctx.fillStyle='#ccc';ctx.fillRect(px+4,py+14,24,2);
+  for(let i=0;i<5;i++){let bx=px+4+i*5,by=py+10+Math.sin(t*8+i*1.5)*4;
+    ctx.fillStyle=cols[i%3];ctx.beginPath();ctx.arc(bx+2,by+2,3.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.5)';ctx.fillRect(bx,by-1,2,2);}
+  let sx=px+8+Math.sin(t*6)*10,sy=py+12+Math.cos(t*7)*3;
+  ctx.fillStyle='#fff';ctx.fillRect(sx,sy,2,2);
+}
+
+function drawHurricane(px,py,t){
+  let cx=px+16,cy=py+16;
+  for(let i=0;i<8;i++){let a=t*4+i*(Math.PI/4),r=10+Math.sin(t*3+i)*3;
+    ctx.fillStyle=i%2?PAL.hurricane:PAL.hurricaneDk;ctx.fillRect(cx+Math.cos(a)*r-2,cy+Math.sin(a)*r-2,4,4);}
+  for(let i=0;i<5;i++){let a=-t*6+i*(Math.PI*2/5);
+    ctx.fillStyle='rgba(200,230,255,0.7)';ctx.fillRect(cx+Math.cos(a)*5-1,cy+Math.sin(a)*5-1,3,3);}
+  ctx.fillStyle='#e8e8ff';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(120,180,220,0.7)';
+  for(let i=0;i<6;i++)ctx.fillRect(px+((t*90+i*37)%28),py+((t*130+i*23)%28),1,3);
+}
+
+function drawJail(px,py){
+  ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(px,py,TILE,TILE);
+  for(let i=0;i<4;i++){ctx.fillStyle='#999';ctx.fillRect(px+4+i*8,py,3,TILE);ctx.fillStyle='#bbb';ctx.fillRect(px+4+i*8,py,3,1);}
+  ctx.fillStyle='#888';ctx.fillRect(px,py+6,TILE,3);ctx.fillRect(px,py+22,TILE,3);
+}
+
+function drawBubble(px,py,text,t){
+  ctx.font='bold 8px monospace';let w=ctx.measureText(text).width+16,bx=px-w/2+16,by=py-18+Math.sin(t*3)*2;
+  ctx.fillStyle='rgba(0,0,0,0.9)';ctx.fillRect(bx-2,by-2,w+4,18);
+  ctx.fillStyle='#f0c040';ctx.fillRect(bx,by,w,14);ctx.fillRect(px+12,by+14,6,4);
+  ctx.fillStyle='#1a1a2e';ctx.fillText(text,bx+6,by+11);
+}
+
+function updateObs(o){
+  o.progress+=o.speed;if(o.progress>=1)o.progress-=1;
+  let n=o.path.length,tp=o.progress*n,si=Math.floor(tp)%n,sp=tp-Math.floor(tp);
+  let f=o.path[si],t=o.path[(si+1)%n];
+  o.x=f.x+(t.x-f.x)*sp;o.y=f.y+(t.y-f.y)*sp;
+}
+
+function spawnP(x,y,c,n){for(let i=0;i<n;i++)S.particles.push({x:x*TILE+16,y:y*TILE+16,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5-2,life:1,size:2+Math.random()*3,color:c});}
+function updateP(){S.particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.1;p.life-=0.025;});S.particles=S.particles.filter(p=>p.life>0);}
+function drawP(){S.particles.forEach(p=>{ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size);});ctx.globalAlpha=1;}
+
+document.addEventListener('keydown',e=>{
+  if(S.msgUp){if(e.key==='Enter'||e.key===' '){handleBtn();e.preventDefault();}return;}
+  if(S.over||S.won||S.jailed)return;
+  let dm={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
+  if(dm[e.key]){e.preventDefault();tryMove(dm[e.key]);}
+  if(e.key==='Escape')initLevel(S.level);
+});
+
+function tryMove(dir){
+  let s=S.shia;if(s.moving)return;
+  let nx=Math.round(s.x),ny=Math.round(s.y);
+  if(dir==='up'){ny--;s.facing='up';}if(dir==='down'){ny++;s.facing='down';}
+  if(dir==='left'){nx--;s.facing='left';}if(dir==='right'){nx++;s.facing='right';}
+  let m=LEVELS[S.level];if(nx<0||ny<0||nx>=COLS||ny>=ROWS||m[ny][nx]===1)return;
+  s.tx=nx;s.ty=ny;s.moving=true;
+}
+
+function showMsg(title,text,btn){S.msgUp=true;document.getElementById('msg-title').textContent=title;document.getElementById('msg-text').innerHTML=text;document.getElementById('msg-btn').textContent=btn||'OK';document.getElementById('message-box').style.display='block';}
+function hideMsg(){S.msgUp=false;document.getElementById('message-box').style.display='none';}
+function handleBtn(){
+  hideMsg();
+  if(S.jailed||S.over)initLevel(S.level);
+  else if(S.won){if(S.level<LEVELS.length-1)initLevel(S.level+1);else initLevel(0);}
+}
+document.getElementById('msg-btn').onclick=handleBtn;
+
+let touchSX=0,touchSY=0;
+canvas.addEventListener('touchstart',e=>{e.preventDefault();touchSX=e.touches[0].clientX;touchSY=e.touches[0].clientY;});
+canvas.addEventListener('touchend',e=>{e.preventDefault();if(S.msgUp){handleBtn();return;}
+  let dx=e.changedTouches[0].clientX-touchSX,dy=e.changedTouches[0].clientY-touchSY;
+  if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+  if(Math.abs(dx)>Math.abs(dy))tryMove(dx>0?'right':'left');else tryMove(dy>0?'down':'up');
+});
+
+let lastT=0;
+function loop(ts){
+  let dt=Math.min((ts-lastT)/1000,0.05);lastT=ts;S.time+=dt;
+  if(!S.msgUp)update(dt);draw(S.time);requestAnimationFrame(loop);
+}
+
+function update(dt){
+  let s=S.shia;
+  if(s.moving){let sp=0.12,dx=s.tx-s.x,dy=s.ty-s.y,d=Math.sqrt(dx*dx+dy*dy);
+    if(d<sp){s.x=s.tx;s.y=s.ty;s.moving=false;
+      if(LEVELS[S.level][Math.round(s.y)][Math.round(s.x)]===2){S.won=true;spawnP(s.x,s.y,PAL.grassLt,20);spawnP(s.x,s.y,'#fff45a',10);
+        if(S.level<LEVELS.length-1)showMsg('GRASS TOUCHED!',QUOTES[Math.floor(Math.random()*QUOTES.length)]+'<br><br>But there\'s more grass ahead...','NEXT LEVEL');
+        else showMsg('FREEDOM!','Shia has escaped Bourbon Street<br>and finally touched grass!<br><br>"NOTHING IS IMPOSSIBLE!"<br><br>The nightmare is over.','PLAY AGAIN');return;}}
+    else{s.x+=(dx/d)*sp;s.y+=(dy/d)*sp;}}
+  if(s.inv>0)s.inv-=dt;
+  S.obs.forEach(o=>updateObs(o));
+  if(s.inv<=0&&!S.over&&!S.won&&!S.jailed){
+    S.obs.forEach(o=>{if(Math.sqrt((s.x-o.x)**2+(s.y-o.y)**2)<0.7){
+      if(o.type==='tourist'){o.hitCount=(o.hitCount||0)+1;
+        if(o.hitCount>=2){S.jailed=true;S.shake=0.5;spawnP(s.x,s.y,'#e74c3c',25);showMsg('BUSTED!','Shia bumped into the same<br>tourist TWICE and caused a scene!<br><br>Off to Orleans Parish Prison...<br>Do not pass Go. Do not collect beads.','TRY AGAIN');return;}
+        S.strikes++;s.inv=1.2;S.shake=0.3;spawnP(s.x,s.y,PAL.touristShirt,10);
+      }else{S.strikes++;s.inv=1.0;S.shake=0.2;spawnP(s.x,s.y,o.type==='beads'?PAL.bead2:PAL.hurricane,12);}
+      document.getElementById('strikes-display').textContent='STRIKES: '+S.strikes+'/'+S.maxStrikes;
+      if(S.strikes>=S.maxStrikes){S.over=true;showMsg('OVERWHELMED!','Shia got hit by too much<br>Bourbon Street chaos!<br><br>He needs to lie down...<br>The grass will have to wait.','TRY AGAIN');}
+    }});
+  }
+  if(S.shake>0)S.shake-=dt;updateP();
+}
+
+function draw(t){
+  let sx=0,sy=0;if(S.shake>0){sx=(Math.random()-0.5)*8;sy=(Math.random()-0.5)*8;}
+  ctx.save();ctx.translate(sx,sy);
+  ctx.fillStyle='#1a1a2e';ctx.fillRect(-10,-10,canvas.width+20,canvas.height+20);
+  let m=LEVELS[S.level];
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){let px=x*TILE,py=y*TILE;
+    if(m[y][x]===1)drawWall(px,py);else if(m[y][x]===2)drawGrass(px,py,t);else drawFloor(px,py,x,y);}
+  // goal arrow
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(m[y][x]===2){
+    let ay=y*TILE-6+Math.sin(t*4)*5;ctx.fillStyle='#8fd972';
+    ctx.fillRect(x*TILE+12,ay,8,3);ctx.fillRect(x*TILE+10,ay+3,12,3);ctx.fillRect(x*TILE+14,ay+6,4,3);}
+  S.obs.forEach(o=>{let px=o.x*TILE,py=o.y*TILE;
+    if(o.type==='tourist')drawTourist(px,py,t,o.hitCount||0);
+    else if(o.type==='beads')drawBeads(px,py,t);
+    else drawHurricane(px,py,t);});
+  let spx=S.shia.x*TILE,spy=S.shia.y*TILE;
+  drawShia(spx,spy,S.shia,t);
+  if(S.jailed)drawJail(spx,spy);
+  if(!S.msgUp&&Math.sin(t*0.5)>0.85){let q=QUOTES[Math.floor(t*0.2)%QUOTES.length];if(q.length<28)drawBubble(spx,spy,q,t);}
+  drawP();
+  let g=ctx.createRadialGradient(canvas.width/2,canvas.height/2,canvas.width*0.3,canvas.width/2,canvas.height/2,canvas.width*0.65);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.45)');ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.restore();
+}
+
+initLevel(0);
+showMsg('SHIA ESCAPE','Help Shia LaBeouf escape<br>Bourbon Street and TOUCH GRASS!<br><br>Dodge tourists, beads &amp; hurricanes!<br>Hit a tourist TWICE = JAIL!<br>2 total strikes = game over!<br><br>Arrow keys / WASD / Swipe to move','JUST DO IT!');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
